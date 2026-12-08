@@ -1,0 +1,132 @@
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { LayoutGrid, Building2, ClipboardList, CircleAlert, ArrowUpRight, ArrowRight, Plus, QrCode, Download, WifiOff, CheckCircle2, Clock3, X, Menu, ChevronRight } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import './style.css';
+
+import { spaces, categories, initialReports } from './adapters/demo-data.js';
+import { readLocal, saveLocal } from './adapters/browser-storage.js';
+import { createReport, advanceReport } from './domain/reports.js';
+const sections = [['Resumen', LayoutGrid], ['Espacios', Building2], ['Incidencias', CircleAlert], ['Inspecciones', ClipboardList]];
+const spaceName = id => spaces.find(space => space.id === id)?.name;
+const folio = id => 'INC-' + String(id).padStart(3, '0');
+const qrLink = id => new URL('?espacio=' + encodeURIComponent(id), location.href).href;
+function App() {
+  const qrSpace = spaces.find(space => space.id === new URLSearchParams(location.search).get('espacio'));
+  const [section, setSection] = useState(qrSpace ? 'Incidencias' : 'Resumen');
+  const [reports, setReports] = useState(() => readLocal('sigi-reports', initialReports));
+  const [checks, setChecks] = useState(() => readLocal('sigi-checks', []));
+  const [panel, setPanel] = useState(qrSpace ? { kind: 'new', space: qrSpace.id } : null);
+  const [filter, setFilter] = useState('');
+  const [mobile, setMobile] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [install, setInstall] = useState(null);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    const connection = () => setOnline(navigator.onLine);
+    const prompt = event => { event.preventDefault(); setInstall(event); };
+    const installed = () => setInstall(null);
+    window.addEventListener('online', connection);
+    window.addEventListener('offline', connection);
+    window.addEventListener('beforeinstallprompt', prompt);
+    window.addEventListener('appinstalled', installed);
+    return () => {
+      window.removeEventListener('online', connection);
+      window.removeEventListener('offline', connection);
+      window.removeEventListener('beforeinstallprompt', prompt);
+      window.removeEventListener('appinstalled', installed);
+    };
+  }, []);
+  function go(next) { setSection(next); setFilter(''); setMobile(false); }
+  function saveReports(next, message) {
+    try {
+      saveLocal('sigi-reports', next);
+      setReports(next); setPanel(null); setNotice(message); go('Incidencias');
+    } catch { setNotice('No se pudo guardar en el dispositivo.'); }
+  }
+  function addReport(event) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    const report = createReport(fields, reports);
+    if (report) saveReports([report, ...reports], 'Incidencia guardada en este dispositivo.');
+  }
+  function updateReport(event, report) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const updated = advanceReport(report, {
+      owner: fields.get('owner'),
+      resolution: fields.get('resolution'),
+      evidence: fields.get('evidence')?.name,
+    });
+    if (!updated) return;
+    saveReports(reports.map(item => item.id === report.id ? updated : item), 'Seguimiento actualizado.');
+  }
+  function saveCheck(event) {
+    event.preventDefault();
+    const next = [{ ...Object.fromEntries(new FormData(event.currentTarget)), id: Date.now() }, ...checks];
+    try {
+      saveLocal('sigi-checks', next);
+      setChecks(next); setPanel(null); setNotice('Inspección guardada en este dispositivo.');
+    } catch { setNotice('No se pudo guardar en el dispositivo.'); }
+  }
+  const report = reports.find(item => item.id === panel?.id);
+  const space = spaces.find(item => item.id === panel?.space);
+  const visible = filter ? reports.filter(item => item.status === filter) : reports;
+  const stats = [
+    ['Espacios registrados', spaces.length, Building2, 'mint', () => go('Espacios')],
+    ['Incidencias abiertas', reports.filter(item => item.status === 'Abierta').length, CircleAlert, 'rose', () => { go('Incidencias'); setFilter('Abierta'); }],
+    ['En atención', reports.filter(item => item.status === 'En atención').length, Clock3, 'amber', () => { go('Incidencias'); setFilter('En atención'); }],
+    ['Resueltas', reports.filter(item => item.status === 'Resuelta').length, CheckCircle2, 'blue', () => { go('Incidencias'); setFilter('Resuelta'); }],
+  ];
+  return <div className="shell">
+    <aside className={mobile ? 'sidebar expanded' : 'sidebar'}>
+      <div className="brand"><div className="logo"><LayoutGrid size={22}/></div><div><strong>SIGI</strong><small>ITSFCP</small></div></div>
+      <nav aria-label="Módulos">{sections.map(([name, Icon]) => <button key={name} className={section === name ? 'nav active' : 'nav'} aria-current={section === name ? 'page' : undefined} onClick={() => go(name)}><Icon size={19}/>{name}</button>)}</nav>
+      <div className="sidebar-end"><button className="nav" onClick={async () => { if (install) { await install.prompt(); setInstall(null); } else { setPanel({ kind: 'install' }); } }}><Download size={19}/>Instalar aplicación</button><p>Prototipo de residencia</p></div>
+    </aside>
+    <main>
+      <header className="top"><button aria-label="Menú" className="menu icon-button" onClick={() => setMobile(!mobile)}><Menu/></button><span>Gestión de instalaciones <ChevronRight size={15}/> <strong>{section}</strong></span><div className="avatar" title="Perfil de demostración">DE</div></header>
+      <div className="content">
+        {!online && <div className="banner"><WifiOff size={18}/> Sin conexión. Los cambios de la demo se guardan en este dispositivo.</div>}
+        {notice && <div className="banner" role="status"><CheckCircle2 size={18}/>{notice}<button className="icon-button" aria-label="Cerrar aviso" onClick={() => setNotice('')}><X size={16}/></button></div>}
+        {section === 'Resumen' ? <>
+          <section className="hero"><div><p>INSTITUTO TECNOLÓGICO SUPERIOR DE FELIPE CARRILLO PUERTO</p><h1>Gestión de espacios</h1><span>Consulta el estado de las instalaciones y da seguimiento a las incidencias del piloto.</span><button className="primary" onClick={() => setPanel({ kind: 'new' })}><Plus size={18}/> Reportar incidencia</button></div><Building2 className="hero-art" size={228} strokeWidth={0.65}/></section>
+          <div className="stats">{stats.map(([label, total, Icon, color, action]) => <button className="stat" key={label} onClick={action}><span className={'tile ' + color}><Icon size={20}/></span><ArrowUpRight className="stat-arrow" size={16}/><strong>{total}</strong><span>{label}</span></button>)}</div>
+        </> : <div className="page-title"><div><h1>{section}</h1><p>{section === 'Espacios' ? 'Inventario de demostración' : section === 'Incidencias' ? 'Registro y seguimiento de reportes' : 'Listas de verificación por espacio'}</p></div>{section !== 'Espacios' && <button className="primary" onClick={() => setPanel({ kind: section === 'Incidencias' ? 'new' : 'check' })}><Plus size={18}/>{section === 'Incidencias' ? 'Reportar incidencia' : 'Nueva inspección'}</button>}</div>}
+        {(section === 'Resumen' || section === 'Incidencias') && <section className="card">
+          <div className="card-head"><h2>{section === 'Resumen' ? 'Incidencias recientes' : 'Listado de incidencias'}</h2>{section === 'Resumen' ? <button className="text-button" onClick={() => go('Incidencias')}>Ver todas <ArrowRight size={16}/></button> : <select aria-label="Filtrar por estado" value={filter} onChange={event => setFilter(event.target.value)}><option value="">Todos los estados</option>{['Abierta','En atención','Resuelta'].map(status => <option key={status}>{status}</option>)}</select>}</div>
+          <div className="rows">{(section === 'Resumen' ? visible.slice(0, 4) : visible).map(item => <button className="row" key={item.id} onClick={() => setPanel({ kind: 'detail', id: item.id })}><div><strong>{item.title}</strong><small>{folio(item.id)} · {spaceName(item.space)}</small></div><span className={'badge ' + (item.status === 'Abierta' ? 'rose' : item.status === 'En atención' ? 'amber' : 'mint')}>{item.status}</span><ChevronRight size={18}/></button>)}{visible.length === 0 && <p className="empty">No hay incidencias con este estado.</p>}</div>
+        </section>}
+        {section === 'Espacios' && <div className="space-grid">{spaces.map(item => <article className="card space" key={item.id}><span className="tile mint"><Building2 size={22}/></span><h2>{item.name}</h2><p>{item.id} · {item.building}</p><p>{reports.filter(entry => entry.space === item.id).length} incidencias · {checks.filter(entry => entry.space === item.id).length} inspecciones</p><button className="text-button" onClick={() => setPanel({ kind: 'space', space: item.id })}><QrCode size={18}/> Ver QR e historial</button></article>)}</div>}
+        {section === 'Inspecciones' && <section className="card"><div className="card-head"><h2>Inspecciones registradas</h2></div>{checks.length === 0 ? <p className="empty">Todavía no hay inspecciones. Registra una para probar la lista de verificación.</p> : checks.map(item => <div className="inspection" key={item.id}><strong>{spaceName(item.space)}</strong><p>Iluminación: {item.light} · Orden y limpieza: {item.order}</p>{item.notes && <p>{item.notes}</p>}</div>)}</section>}
+      </div>
+    </main>
+    {panel && <Panel close={() => setPanel(null)} title={{ new: 'Reportar incidencia', detail: 'Detalle de incidencia', space: space?.name, check: 'Nueva inspección', install: 'Instalar SIGI' }[panel.kind]}>
+      {panel.kind === 'new' && <form onSubmit={addReport}>
+        {space && <p className="banner"><QrCode size={18}/> Espacio identificado mediante QR</p>}
+        <SpaceSelect selected={space?.id}/><label>Ámbito de gestión<select name="category" required>{categories.map(category => <option key={category}>{category}</option>)}</select></label>
+        <label>Título<input name="title" required maxLength="120" placeholder="Ej. Luminaria fuera de servicio"/></label>
+        <label>Descripción<textarea name="description" required maxLength="1000" placeholder="Describe la condición del espacio"/></label>
+        <button className="primary">Guardar incidencia</button>
+      </form>}
+      {panel.kind === 'detail' && report && <><p className="meta">{folio(report.id)} · {report.category} · {report.status}</p><h3>{report.title}</h3><p>{spaceName(report.space)} · {report.owner || 'Sin responsable asignado'}</p><p>{report.description}</p>
+        {report.status === 'Resuelta' ? <div className="banner"><CheckCircle2 size={18}/><div>{report.resolution}{report.evidence && <p>Evidencia registrada en la demo: {report.evidence}</p>}</div></div> : <form onSubmit={event => updateReport(event, report)}>
+          {report.status === 'Abierta' ? <label>Responsable<select required name="owner" defaultValue=""><option value="" disabled>Selecciona un área</option><option>Mantenimiento</option><option>Servicios generales</option><option>Infraestructura tecnológica</option></select></label> : <><label>Acción realizada<textarea name="resolution" required maxLength="1000"/></label><label>Evidencia de cierre (la demo registra el nombre)<input type="file" name="evidence" accept="image/*,.pdf" required/></label></>}
+          <button className="primary">{report.status === 'Abierta' ? 'Asignar y enviar a atención' : 'Marcar como resuelta'}</button>
+        </form>}
+      </>}
+      {panel.kind === 'space' && space && <><p className="meta">{space.id} · {space.building}</p><div className="qr"><QRCodeSVG value={qrLink(space.id)} size={150} marginSize={2}/></div><a className="primary" href={qrLink(space.id)}>Abrir enlace del QR <ArrowUpRight size={17}/></a><h3>Historial del espacio</h3>{reports.filter(item => item.space === space.id).map(item => <button className="row" key={item.id} onClick={() => setPanel({ kind: 'detail', id: item.id })}><div><strong>{item.title}</strong><small>{folio(item.id)} · {item.status}</small></div><ChevronRight size={18}/></button>)}{checks.filter(item => item.space === space.id).map(item => <div className="inspection" key={item.id}><strong>Inspección</strong><p>Iluminación: {item.light} · Orden y limpieza: {item.order}</p>{item.notes && <p>{item.notes}</p>}</div>)}</>}
+      {panel.kind === 'check' && <form onSubmit={saveCheck}><SpaceSelect/>{[['light','Iluminación'],['order','Orden y limpieza']].map(([name, label]) => <label key={name}>{label}<select name={name}><option>Conforme</option><option>Requiere atención</option><option>No aplica</option></select></label>)}<label>Observaciones<textarea name="notes" maxLength="1000"/></label><button className="primary">Guardar inspección</button></form>}
+      {panel.kind === 'install' && <p>Si tu navegador admite la instalación, busca «Instalar aplicación» en su menú. En Safari para iPhone, abre Compartir y elige «Añadir a pantalla de inicio».</p>}
+    </Panel>}
+  </div>;
+}
+function SpaceSelect({ selected }) {
+  return <label>Espacio<select name="space" defaultValue={selected || ''} required><option value="" disabled>Selecciona un espacio</option>{spaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>;
+}
+function Panel({ title, close, children }) {
+  const ref = React.useRef(null);
+  useEffect(() => { ref.current.showModal(); }, []);
+  return <dialog ref={ref} aria-labelledby="panel-title" onCancel={close}><div className="panel-head"><h2 id="panel-title">{title}</h2><button className="icon-button" aria-label="Cerrar" onClick={close}><X size={21}/></button></div><div className="panel-body">{children}</div></dialog>;
+}
+createRoot(document.getElementById('root')).render(<App/>);
