@@ -29,3 +29,13 @@ Siguiente paso. Configurar PostgreSQL y Prisma para persistir edificios y espaci
 Se añadieron la configuración de Prisma 7 y los modelos Building y Space. La relación vincula cada espacio con un edificio y el código identifica al espacio de forma única. Se excluyen del repositorio las credenciales y el cliente generado.
 
 Se validó el esquema, se generó el cliente y se compiló la API. El archivo .env local contiene un marcador que debe sustituirse por la conexión de desarrollo. La migración y la conexión con PostgreSQL quedan pendientes de verificación en la base local.
+
+### Integración PostgreSQL y Prisma
+
+Se creó el adaptador de conexión en src/infrastructure/database/prisma.ts. El servidor carga DATABASE_URL, comprueba la conexión con SELECT 1 y libera el cliente al cerrar. La ruta GET /spaces utiliza una interfaz de repositorio y el adaptador Prisma consulta espacios junto con su edificio.
+
+Se generó la migración inicial desde el esquema y se añadió el archivo SQL al repositorio. Los comandos de desarrollo y compilación generan el cliente Prisma antes de ejecutar el código.
+
+Se verificaron el esquema, la generación del cliente, la compilación y las rutas HTTP con un repositorio simulado. El servicio PostgreSQL local está activo, pero la conexión configurada devolvió 28P01. La migración todavía no se ha aplicado y la consulta real queda pendiente.
+
+Para completar la verificación local, configurar la credencial del rol sigi_app en apps/api/.env y ejecutar desde apps/api npm run migrate:deploy. Después iniciar npm run dev y consultar /spaces. Una base sin registros devolverá una lista vacía. La PWA sigue utilizando datos de demostración hasta el paso de conexión con la API.
