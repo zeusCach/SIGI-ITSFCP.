@@ -10,7 +10,8 @@
     "prebuild": "npm run generate",
     "predev": "npm run generate",
     "migrate:dev": "prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy"
+    "migrate:deploy": "prisma migrate deploy",
+    "seed": "tsx prisma/seed.ts"
   },
   "keywords": [],
   "author": "",

@@ -3,6 +3,14 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   base: './',
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3000',
+        rewrite: path => path.slice('/api'.length),
+      },
+    },
+  },
   plugins: [VitePWA({
     registerType: 'autoUpdate',
     includeAssets: ['icon-192.png', 'icon-512.png'],

@@ -39,3 +39,11 @@ Se generó la migración inicial desde el esquema y se añadió el archivo SQL a
 Se verificaron el esquema, la generación del cliente, la compilación y las rutas HTTP con un repositorio simulado. El servicio PostgreSQL local está activo, pero la conexión configurada devolvió 28P01. La migración todavía no se ha aplicado y la consulta real queda pendiente.
 
 Para completar la verificación local, configurar la credencial del rol sigi_app en apps/api/.env y ejecutar desde apps/api npm run migrate:deploy. Después iniciar npm run dev y consultar /spaces. Una base sin registros devolverá una lista vacía. La PWA sigue utilizando datos de demostración hasta el paso de conexión con la API.
+
+### Inventario React conectado a la API
+
+Se verificó la conexión local a sigi_dev y Prisma confirmó que no había migraciones pendientes. La PWA consulta /api/spaces mediante un adaptador HTTP. Vite redirige la solicitud a la API durante desarrollo y vista previa. El código del espacio conserva los identificadores de los QR de demostración.
+
+La interfaz muestra estados de carga, error y base vacía. Las incidencias e inspecciones continúan en almacenamiento local de demostración. La API requiere un proxy inverso equivalente al desplegarse.
+
+Se comprobaron las compilaciones y una solicitud real a través de Vite, Express, Prisma y PostgreSQL. La base contenía cero espacios durante la prueba. Se añadió npm run seed en apps/api para crear ejemplos locales de forma idempotente. Su ejecución es opcional y escribe registros en la base configurada.

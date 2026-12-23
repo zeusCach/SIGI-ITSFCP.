@@ -25,3 +25,11 @@ Abre http://127.0.0.1:4173/. La compilación incluye el manifiesto y el service 
 Para la revisión, interesa confirmar quién puede asignar y cerrar incidencias, qué evidencia debe pedirse al cierre y qué campos requieren las listas de inspección de cada área.
 
 Los cambios se guardan en el navegador de cada dispositivo. La evidencia de cierre conserva el nombre del archivo como simulación. La autenticación, el almacenamiento institucional de archivos y la sincronización entre dispositivos quedan pendientes de implementación.
+
+## Inventario conectado
+
+Inicia la API desde apps/api con npm.cmd run dev. Desde apps/web ejecuta npm.cmd run dev. Vite redirige /api a http://127.0.0.1:3000.
+
+Si deseas datos ficticios en tu base local de desarrollo, revisa DATABASE_URL y ejecuta npm.cmd run seed desde apps/api. El comando crea edificios y espacios de ejemplo que aún no existan. Los registros de incidencias e inspecciones de la interfaz siguen siendo locales.
+
+Para un despliegue, configura el servidor web para redirigir /api a la API y servir la PWA mediante HTTPS.
