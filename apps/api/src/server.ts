@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createApp } from './app.js';
 import { createPrismaClient } from './infrastructure/database/prisma.js';
 import { createPrismaSpaceRepository } from './modules/spaces/prisma-space-repository.js';
+import { createPrismaIncidentRepository } from './modules/incidents/prisma-incident-repository.js';
 
 const port = Number(process.env.PORT ?? 3000);
 const connectionString = process.env.DATABASE_URL;
@@ -23,7 +24,7 @@ try {
   throw new Error('No se pudo conectar a PostgreSQL. Revisa DATABASE_URL y el servicio.');
 }
 
-const app = createApp(createPrismaSpaceRepository(prisma));
+const app = createApp(createPrismaSpaceRepository(prisma), createPrismaIncidentRepository(prisma));
 const server = app.listen(port, () => {
   console.log(`SIGI API disponible en http://localhost:${port}`);
 });

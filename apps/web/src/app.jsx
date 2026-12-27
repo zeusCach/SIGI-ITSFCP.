@@ -4,13 +4,13 @@ import { LayoutGrid, Building2, ClipboardList, CircleAlert, ArrowUpRight, ArrowR
 import { QRCodeSVG } from 'qrcode.react';
 import './style.css';
 
-import { categories, initialReports } from './adapters/demo-data.js';
+import { categories } from './adapters/demo-data.js';
 import { listSpaces } from './adapters/spaces-api.js';
+import { listIncidents, createIncident, assignIncident, resolveIncident } from './adapters/incidents-api.js';
 import { readLocal, saveLocal } from './adapters/browser-storage.js';
-import { createReport, advanceReport } from './domain/reports.js';
 const sections = [['Resumen', LayoutGrid], ['Espacios', Building2], ['Incidencias', CircleAlert], ['Inspecciones', ClipboardList]];
 
-const folio = id => 'INC-' + String(id).padStart(3, '0');
+const folio = id => 'INC-' + String(id).slice(0, 8).toUpperCase();
 const qrLink = id => new URL('?espacio=' + encodeURIComponent(id), location.href).href;
 function App() {
   const [spaces, setSpaces] = useState([]);
@@ -19,7 +19,8 @@ function App() {
   const qrId = new URLSearchParams(location.search).get('espacio');
   const spaceName = id => spaces.find(space => space.id === id)?.name || id;
   const [section, setSection] = useState(qrId ? 'Incidencias' : 'Resumen');
-  const [reports, setReports] = useState(() => readLocal('sigi-reports', initialReports));
+  const [reports, setReports] = useState([]);
+  const [reportsState, setReportsState] = useState('loading');
   const [checks, setChecks] = useState(() => readLocal('sigi-checks', []));
   const [panel, setPanel] = useState(null);
   const [filter, setFilter] = useState('');
@@ -44,6 +45,17 @@ function App() {
     return () => controller.abort();
   }, [reload, qrId]);
   useEffect(() => {
+    const controller = new AbortController();
+    setReportsState('loading');
+    listIncidents(controller.signal).then(records => {
+      setReports(records);
+      setReportsState('ready');
+    }).catch(error => {
+      if (error.name !== 'AbortError') setReportsState('error');
+    });
+    return () => controller.abort();
+  }, [reload]);
+  useEffect(() => {
     const connection = () => {
       setOnline(navigator.onLine);
       if (navigator.onLine) setReload(value => value + 1);
@@ -62,28 +74,33 @@ function App() {
     };
   }, []);
   function go(next) { setSection(next); setFilter(''); setMobile(false); }
-  function saveReports(next, message) {
-    try {
-      saveLocal('sigi-reports', next);
-      setReports(next); setPanel(null); setNotice(message); go('Incidencias');
-    } catch { setNotice('No se pudo guardar en el dispositivo.'); }
-  }
-  function addReport(event) {
+  async function addReport(event) {
     event.preventDefault();
-    const fields = Object.fromEntries(new FormData(event.currentTarget));
-    const report = createReport(fields, reports);
-    if (report) saveReports([report, ...reports], 'Incidencia guardada en este dispositivo.');
+    try {
+      const fields = Object.fromEntries(new FormData(event.currentTarget));
+      const created = await createIncident(fields);
+      setReports(current => [created, ...current]);
+      setPanel(null);
+      setNotice('Incidencia guardada en PostgreSQL.');
+      go('Incidencias');
+    } catch (error) {
+      setNotice(error.message);
+    }
   }
-  function updateReport(event, report) {
+  async function updateReport(event, report) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const updated = advanceReport(report, {
-      owner: fields.get('owner'),
-      resolution: fields.get('resolution'),
-      evidence: fields.get('evidence')?.name,
-    });
-    if (!updated) return;
-    saveReports(reports.map(item => item.id === report.id ? updated : item), 'Seguimiento actualizado.');
+    try {
+      const updated = report.status === 'Abierta'
+        ? await assignIncident(report.id, fields.get('owner'))
+        : await resolveIncident(report.id, fields.get('resolution'));
+      setReports(current => current.map(item => item.id === updated.id ? updated : item));
+      setPanel(null);
+      setNotice('Seguimiento guardado en PostgreSQL.');
+      go('Incidencias');
+    } catch (error) {
+      setNotice(error.message);
+    }
   }
   function saveCheck(event) {
     event.preventDefault();
@@ -111,6 +128,8 @@ function App() {
     <main>
       <header className="top"><button aria-label="Menú" className="menu icon-button" onClick={() => setMobile(!mobile)}><Menu/></button><span>Gestión de instalaciones <ChevronRight size={15}/> <strong>{section}</strong></span><div className="avatar" title="Perfil de demostración">DE</div></header>
       <div className="content">
+        {reportsState === 'loading' && <div className="banner" role="status">Cargando incidencias…</div>}
+        {reportsState === 'error' && <div className="banner" role="alert">No se pudieron consultar las incidencias. <button className="text-button" onClick={() => setReload(value => value + 1)}>Reintentar</button></div>}
         {spacesState === 'loading' && <div className="banner" role="status">Cargando inventario…</div>}
         {spacesState === 'error' && <div className="banner" role="alert">No se pudo consultar el inventario. <button className="text-button" onClick={() => setReload(value => value + 1)}>Reintentar</button></div>}
         {spacesState === 'ready' && spaces.length === 0 && <div className="banner" role="status">La base de datos todavía no contiene espacios.</div>}
@@ -137,8 +156,9 @@ function App() {
         <button className="primary">Guardar incidencia</button>
       </form>}
       {panel.kind === 'detail' && report && <><p className="meta">{folio(report.id)} · {report.category} · {report.status}</p><h3>{report.title}</h3><p>{spaceName(report.space)} · {report.owner || 'Sin responsable asignado'}</p><p>{report.description}</p>
+        {report.history?.length > 0 && <div className="inspection"><strong>Historial</strong>{report.history.map((entry, index) => <p key={index}>{entry.toStatus === 'OPEN' ? 'Abierta' : entry.toStatus === 'IN_PROGRESS' ? 'En atención' : 'Resuelta'} · {new Date(entry.changedAt).toLocaleString('es-MX')}{entry.note ? ' · ' + entry.note : ''}</p>)}</div>}
         {report.status === 'Resuelta' ? <div className="banner"><CheckCircle2 size={18}/><div>{report.resolution}{report.evidence && <p>Evidencia registrada en la demo: {report.evidence}</p>}</div></div> : <form onSubmit={event => updateReport(event, report)}>
-          {report.status === 'Abierta' ? <label>Responsable<select required name="owner" defaultValue=""><option value="" disabled>Selecciona un área</option><option>Mantenimiento</option><option>Servicios generales</option><option>Infraestructura tecnológica</option></select></label> : <><label>Acción realizada<textarea name="resolution" required maxLength="1000"/></label><label>Evidencia de cierre (la demo registra el nombre)<input type="file" name="evidence" accept="image/*,.pdf" required/></label></>}
+          {report.status === 'Abierta' ? <label>Responsable<select required name="owner" defaultValue=""><option value="" disabled>Selecciona un área</option><option>Mantenimiento</option><option>Servicios generales</option><option>Infraestructura tecnológica</option></select></label> : <label>Acción realizada<textarea name="resolution" required maxLength="1000"/></label>}
           <button className="primary">{report.status === 'Abierta' ? 'Asignar y enviar a atención' : 'Marcar como resuelta'}</button>
         </form>}
       </>}

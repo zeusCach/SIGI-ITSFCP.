@@ -47,3 +47,13 @@ Se verificó la conexión local a sigi_dev y Prisma confirmó que no había migr
 La interfaz muestra estados de carga, error y base vacía. Las incidencias e inspecciones continúan en almacenamiento local de demostración. La API requiere un proxy inverso equivalente al desplegarse.
 
 Se comprobaron las compilaciones y una solicitud real a través de Vite, Express, Prisma y PostgreSQL. La base contenía cero espacios durante la prueba. Se añadió npm run seed en apps/api para crear ejemplos locales de forma idempotente. Su ejecución es opcional y escribe registros en la base configurada.
+
+### Módulo de incidencias · registro, seguimiento e historial
+
+Se agregaron las categorías QUALITY, SAFETY, ENVIRONMENT y ENERGY, así como los estados OPEN, IN_PROGRESS y RESOLVED. Cada incidencia apunta a un espacio y tiene historial persistente de cambios. La creación registra el estado inicial junto con el reporte. La asignación y la resolución usan transacciones con el registro de historial.
+
+La API expone GET /incidents, POST /incidents, PATCH /incidents/:id/assign y PATCH /incidents/:id/resolve. Valida los campos de entrada, requiere descripción de resolución y devuelve errores HTTP adecuados. La PWA consume estas rutas, presenta las incidencias almacenadas en PostgreSQL y muestra el historial al abrir un reporte.
+
+Verificación: migración aplicada en sigi_dev, compilación de API y PWA correctas. Se comprobó por HTTP la creación, asignación y resolución contra PostgreSQL. La incidencia de prueba se eliminó después de verificar el historial de tres eventos.
+
+Límites de esta entrega: no hay autenticación ni identidad de la persona que realiza cambios. El responsable se guarda como texto. La evidencia adjunta todavía no se almacena. Las inspecciones siguen en almacenamiento local de demostración.

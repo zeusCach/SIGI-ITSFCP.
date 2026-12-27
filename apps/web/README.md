@@ -33,3 +33,9 @@ Inicia la API desde apps/api con npm.cmd run dev. Desde apps/web ejecuta npm.cmd
 Si deseas datos ficticios en tu base local de desarrollo, revisa DATABASE_URL y ejecuta npm.cmd run seed desde apps/api. El comando crea edificios y espacios de ejemplo que aún no existan. Los registros de incidencias e inspecciones de la interfaz siguen siendo locales.
 
 Para un despliegue, configura el servidor web para redirigir /api a la API y servir la PWA mediante HTTPS.
+
+## Incidencias
+
+Las incidencias se guardan en PostgreSQL. La API ofrece GET /incidents, POST /incidents, PATCH /incidents/:id/assign y PATCH /incidents/:id/resolve. Las categorías HTTP de la PWA se traducen internamente a QUALITY, SAFETY, ENVIRONMENT y ENERGY.
+
+El reporte guarda su historial de estados y notas. La interfaz muestra ese historial en los detalles. La resolución guarda la descripción de la acción realizada. La carga de archivos adjuntos todavía está pendiente. El nombre del responsable se captura como texto hasta que se implemente identidad y permisos.
